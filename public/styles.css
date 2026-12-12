@@ -154,3 +154,27 @@ dialog.media-viewer{inset:0;margin:auto;width:min(1080px,calc(100vw - 24px));max
 .feature-row .flag-state{margin-left:auto;font-size:.85rem;font-weight:bold}
 
 #editor-form [hidden],.admin-panels .panel[hidden]{display:none!important}
+
+/* Excel import uses the existing scrolling dialog and pinned action bar. */
+#bulk-form{line-height:1.65}
+#bulk-form .bulk-section{margin:0;padding:18px 0;border-bottom:1px solid var(--line);min-width:0}
+#bulk-form .bulk-section:first-child{padding-top:0}
+#bulk-form .bulk-section:last-child{border:0}
+#bulk-form h3{margin:0 0 8px;font-size:1.075rem}
+#bulk-form p{margin:6px 0 10px}
+#bulk-form .actions{flex-wrap:wrap}
+#bulk-form .bulk-choice,#bulk-form .bulk-warning{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+#bulk-form .bulk-choice{border:1px solid var(--line);border-radius:6px;padding:10px 14px;margin-top:8px}
+#bulk-form .bulk-choice:has(:checked){border-color:var(--green);background:var(--pale)}
+#bulk-form small{display:block;color:var(--muted);font-size:.92rem}
+#bulk-form input:is([type=radio],[type=checkbox]){width:20px;height:20px;min-height:0;flex:none;margin:4px 0;accent-color:var(--green)}
+#bulk-form input[type=file]{width:100%;max-width:100%;min-width:0;padding:8px;font-size:1rem}
+#bulk-form input::file-selector-button{padding:6px 10px;border:1px solid var(--line);border-radius:5px;background:var(--pale);color:var(--green);font:inherit;cursor:pointer}
+.bulk-result,.bulk-errors{padding:12px 14px;background:var(--pale);border-left:3px solid var(--green);overflow-wrap:anywhere}
+.bulk-errors,.bulk-warning{color:#903921}
+.bulk-errors{background:#fff6ee;border-color:currentColor}
+.bulk-errors ul{padding-left:1.25em;margin:5px 0}
+.bulk-change{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.bulk-change>div+div{white-space:pre-wrap;margin-top:3px}
+.bulk-change .small{color:var(--muted)}
+@media(max-width:500px){#bulk-form .bulk-section .actions{display:grid;grid-template-columns:1fr}#bulk-form .bulk-choice{padding:9px}#bulk-form .dialog-footer button{padding-inline:3px}}

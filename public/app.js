@@ -1,13 +1,13 @@
 // © 2026 SIKUMI LAB — SITE BASE
-import {VERSION,PROFILES,clone,read as readLocal,readAll,save,seed,stateOf,hasNew,publicUpdatedAt,publishedNews,orderedNews,newsDateOrder,displayDate,dateInput,preparePublication,badgeIds,badgeLabels,badgeLength,customBadgeText,WORK_KEY,publicPart,workChanged,readWork,saveWork,prepareWork} from './model.js?v=20261213-1';
-import {CONDITIONS, CONDITIONS_REVISION} from './conditions.js?v=20261213-1';
-import {featuresOf,featureLabels,displayContent,itemGroups,categoriesOf,categoryChanges,validateCategories,CATEGORY_NAME_LIMIT,CATEGORY_LIMIT} from './model.js?v=20261213-1';
-import {newsList,newsDetailShell,bindNewsDetails,closeNewsDetail} from './news-details.js?v=20261213-1';
-import {itemCards,itemDetailShell,bindItemDetails,closeItemDetail,mediaViewerShell,bindMediaViewer} from './item-details.js?v=20261213-1';
-import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_IMAGE_FIT,NEWS_IMAGE_FIT} from './site-config.js?v=20261213-1';
-import {attachReorder} from './reorder.js?v=20261213-1';
-import {previewVideo,resetVideo,saveLocalVideo,validateVideoFile} from './media.js?v=20261213-1';
-import {CONNECTED,CONNECTED_PROFILES,readShared,loadShared,publishShared,submitSharedInquiry,updateSharedInquiry,retrySharedInquiry,sharedHistory,retrySharedPublication} from './connection.js?v=20261213-1';
+import {VERSION,PROFILES,clone,read as readLocal,readAll,save,seed,stateOf,hasNew,publicUpdatedAt,publishedNews,orderedNews,newsDateOrder,displayDate,dateInput,preparePublication,badgeIds,badgeLabels,badgeLength,customBadgeText,WORK_KEY,publicPart,workChanged,readWork,saveWork,prepareWork} from './model.js?v=20261213-2';
+import {CONDITIONS, CONDITIONS_REVISION} from './conditions.js?v=20261213-2';
+import {featuresOf,featureLabels,displayContent,itemGroups,categoriesOf,categoryChanges,validateCategories,CATEGORY_NAME_LIMIT,CATEGORY_LIMIT} from './model.js?v=20261213-2';
+import {newsList,newsDetailShell,bindNewsDetails,closeNewsDetail} from './news-details.js?v=20261213-2';
+import {itemCards,itemDetailShell,bindItemDetails,closeItemDetail,mediaViewerShell,bindMediaViewer} from './item-details.js?v=20261213-2';
+import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_IMAGE_FIT,NEWS_IMAGE_FIT} from './site-config.js?v=20261213-2';
+import {attachReorder} from './reorder.js?v=20261213-2';
+import {previewVideo,resetVideo,saveLocalVideo,validateVideoFile} from './media.js?v=20261213-2';
+import {CONNECTED,CONNECTED_PROFILES,readShared,loadShared,publishShared,submitSharedInquiry,updateSharedInquiry,retrySharedInquiry,sharedHistory,retrySharedPublication} from './connection.js?v=20261213-2';
 const read=profile=>CONNECTED?(readShared()||seed(profile)):readLocal(profile);
 const profile=new URLSearchParams(location.search).get('profile');
 const profiles=Object.entries(PROFILES).filter(([id])=>!CONNECTED||CONNECTED_PROFILES.includes(id));
@@ -29,8 +29,17 @@ const link=(file,hash='')=>`./${file}?profile=${selected}${CONNECTED&&page==='ad
 const now=()=>Number(localStorage.getItem('site-base-demo-clock'))||Date.now();
 const imgSrc=v=>String(v||'').match(/^(\/media\/[a-f0-9]{64}|\.\/assets\/(?:[a-z-]+\.svg|restaurant-menu\.png)|data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$/)?v:'./assets/atelier.svg';
 function toast(message){document.querySelector('#toast').textContent=message;clearTimeout(toast.timer);toast.timer=setTimeout(()=>document.querySelector('#toast').textContent='',6000);}
-function persist(next,message='このブラウザに保存しました。',immediate=false) {
- if(page==='admin'&&!immediate){const base=work?.base||clone(published);content=clone(next);content.lastUpdated=base.lastUpdated;work={base,draft:clone(content)};try{saveWork(selected,workChanged(base,content)?work:null);render();toast('作業内容に追加しました。最後に「変更内容を確認」からまとめて反映してください。');return true;}catch{render();toast('作業内容を保存できませんでした。画面内に残しています。容量や保存設定をご確認ください。');return false;}}
+function persist(next,message='このブラウザに保存しました。',immediate=false,requireStorage=false) {
+ if(page==='admin'&&!immediate){const base=work?.base||clone(published);
+   const draft=clone(next);draft.lastUpdated=base.lastUpdated;
+   const pending={base,draft:clone(draft)};
+   let saved=true;
+   try{saveWork(selected,workChanged(base,draft)?pending:null);}
+   catch{if(requireStorage)return false;saved=false;}
+   work=pending;content=draft;render();
+   toast(saved?'作業内容に追加しました。最後に「変更内容を確認」からまとめて反映してください。':'作業内容を保存できませんでした。画面内に残しています。容量や保存設定をご確認ください。');
+   return saved;
+ }
  try{save(next);published=clone(next);content=next;render();toast(message);return true;}catch{toast('保存できませんでした。ブラウザの空き容量や保存設定を確認してください。入力内容は画面に残しています。');return false;}
 }
 function workingNotice(){const dirty=work&&workChanged(work.base,content);return `<section class="working-bar" aria-label="編集内容の確定"><div><strong>${dirty?'未反映の変更があります':'公開側と同じ内容です'}</strong><p class="small muted">編集や写真の変更は作業内容として保存します。最後の確定まで公開側は変わりません。</p></div><div class="actions"><button class="primary" id="work-review" ${dirty?'':'disabled'}>変更内容を確認</button><button id="work-discard" ${dirty?'':'disabled'}>未反映の変更を取り消す</button></div></section>`;}
@@ -199,7 +208,7 @@ function renderCategories(){
   </article>`;
  }).join('')||'<p>まだカテゴリがありません。</p>'}</div>`;
 }
-function renderPanel(){if(tab==='features')return featurePanel();if(tab==='categories')return renderCategories();if(tab==='items'||tab==='news'){const a=tab==='news'?orderedNews(content):activeItems();return `<div class="admin-heading"><div><h1>${tab==='items'?esc(content.shop.itemsLabel):'お知らせ'}</h1><p class="muted">${tab==='items'?'名称・価格・写真・表示順を変更できます。':`保存 ${a.length}/20件（非表示も含む）・公開表示は最大10件`}</p></div><div class="actions">${tab==='news'?`<button id="news-date-order" ${a.length<2?'disabled':''}>日付順に戻す</button>`:''}<button class="primary" data-add="${tab}" ${tab==='news'&&a.length>=20?'disabled':''}>＋ 新しく追加</button></div></div><div class="notice">${work&&workChanged(work.base,content)?'編集中の内容はまだ公開側に反映されていません。最後に上のボタンからまとめて確定します。':'未反映の変更はありません。編集後は、上のボタンからまとめて確定できます。'}<p class="clock-note">表示確認時刻：${displayDate(now(),true)}${localStorage.getItem('site-base-demo-clock')?'（手動設定）':'（現在時刻）'}</p></div>${tab==='items'&&useCategories?`<label class="field item-category-filter"><span>表示するカテゴリ</span><select id="items-category">${categoryOptions(itemCategory)}</select></label>`:''}${a.length?'<p class="reorder-hint">カードを長押しして移動 ／ 右端の↑↓でも移動</p>':''}${tab==='news'&&featuresOf(content).pickup?'<p class="small muted">ピックアップは先頭に固定します。それぞれの区分の中で並べ替えできます。「日付順に戻す」は投稿日が新しい順に並べ直します。反映には最後の確定が必要です。</p>':''}<div data-reorder-list="${tab}" role="list" aria-label="${tab==='items'?'掲載内容':'お知らせ'}の表示順">${a.map((i,index)=>row(i,tab,index,a.length,a)).join('')||'<p>まだ登録されていません。</p>'}</div>`;}
+function renderPanel(){if(tab==='features')return featurePanel();if(tab==='categories')return renderCategories();if(tab==='items'||tab==='news'){const a=tab==='news'?orderedNews(content):activeItems();return `<div class="admin-heading"><div><h1>${tab==='items'?esc(content.shop.itemsLabel):'お知らせ'}</h1><p class="muted">${tab==='items'?'名称・価格・写真・表示順を変更できます。':`保存 ${a.length}/20件（非表示も含む）・公開表示は最大10件`}</p></div><div class="actions">${tab==='news'?`<button id="news-date-order" ${a.length<2?'disabled':''}>日付順に戻す</button>`:'<button type="button" id="bulk-items">Excelで一括編集</button>'}<button class="primary" data-add="${tab}" ${tab==='news'&&a.length>=20?'disabled':''}>＋ 新しく追加</button></div></div><div class="notice">${work&&workChanged(work.base,content)?'編集中の内容はまだ公開側に反映されていません。最後に上のボタンからまとめて確定します。':'未反映の変更はありません。編集後は、上のボタンからまとめて確定できます。'}<p class="clock-note">表示確認時刻：${displayDate(now(),true)}${localStorage.getItem('site-base-demo-clock')?'（手動設定）':'（現在時刻）'}</p></div>${tab==='items'&&useCategories?`<label class="field item-category-filter"><span>表示するカテゴリ</span><select id="items-category">${categoryOptions(itemCategory)}</select></label>`:''}${a.length?'<p class="reorder-hint">カードを長押しして移動 ／ 右端の↑↓でも移動</p>':''}${tab==='news'&&featuresOf(content).pickup?'<p class="small muted">ピックアップは先頭に固定します。それぞれの区分の中で並べ替えできます。「日付順に戻す」は投稿日が新しい順に並べ直します。反映には最後の確定が必要です。</p>':''}<div data-reorder-list="${tab}" role="list" aria-label="${tab==='items'?'掲載内容':'お知らせ'}の表示順">${a.map((i,index)=>row(i,tab,index,a.length,a)).join('')||'<p>まだ登録されていません。</p>'}</div>`;}
 if(tab==='photos')return `<h1>ページの写真</h1><p class="muted">トップやご案内など、ページ内の写真をそれぞれ差し替えられます。</p><div class="notice">写真の配置と表示枠は初期設定で用意します。縦横比を保ち、表示枠の中央を基準にトリミングします。掲載内容・お知らせの写真は、それぞれの編集画面で変更できます。</div><div class="page-photo-grid">${PAGE_IMAGE_SLOTS.map(slot=>`<article class="page-photo-card"><h3>${esc(slot.label)}</h3>${pageImage(slot.id,'class="page-photo-preview"')}<button data-photo-edit="${esc(slot.id)}">${content.photos[slot.id]?.src?"写真を差し替える":"写真を追加する"}</button></article>`).join('')}</div>`;
 if(tab==='basic')return `<h1>基本情報</h1><p class="muted">見出しや紹介文を、事業に合わせる画面の見本です。</p><form id="basic-form" class="admin-panels">${field('name','公開名',content.shop.name,'text','required maxlength="80"')}${textArea('intro','トップの見出し',content.shop.intro,'required maxlength="180"')}${textArea('description','紹介文',content.shop.description,'maxlength="1000"')}${field('itemsLabel','掲載内容の見出し',content.shop.itemsLabel,'text','required maxlength="40"')}${field('address','所在地',content.shop.address,'text','maxlength="180"')}${field('hours','営業時間・受付時間',content.shop.hours,'text','maxlength="180"')}${field('closed','休業日',content.shop.closed,'text','maxlength="180"')}<button class="primary">変更を作業内容へ追加</button></form>`;
 if(tab==='inquiries')return `<h1>問い合わせ</h1>${!featuresOf(published).contact?'<p class="notice">現在、新規受付を停止しています。</p>':''}<div class="notice">返信は普段のメールで行い、この画面では受付履歴と対応状況を管理します。${CONNECTED?"受付は共有保存されています。通知に失敗しても受付内容は残り、この画面で通知を再試行できます。":"この見本の受付情報はブラウザ内のみで、メール通知は行いません。"}個人情報は入力しないでください。</div>${content.inquiries.map(i=>`<article class="inquiry"><h3>${esc(i.name)}</h3><p class="muted small">${displayDate(i.receivedAt,true)} / ${esc(i.email)}</p><p class="pre">${lines(i.body)}</p><form class="inquiry-form" data-id="${i.id}"><div class="field-grid"><label class="field"><span>対応状況（手動更新）</span><select name="status">${['未対応','対応中','対応済み'].map(v=>`<option ${i.status===v?'selected':''}>${v}</option>`).join('')}</select></label>${textArea('memo','内部メモ',i.memo,'maxlength="1500"')}</div><p class="small muted">${esc(i.notification)}</p><button>対応状況・メモを保存</button>${CONNECTED&&["pending","failed"].includes(i.notificationState)?`<button type="button" data-notification-retry="${esc(i.id)}">通知を再試行</button>`:""}</form></article>`).join('')||'<p>受付履歴はありません。</p>'}`;
@@ -475,6 +484,25 @@ return;
 }
 if(page!=='admin')return;
 if(!entered){document.querySelector('#enter').onclick=()=>{entered=true;sessionStorage.setItem('site-base-demo-entered','yes');render();};return;}
+document.querySelector('#bulk-items')?.addEventListener('click',async event=>{
+ const button=event.currentTarget;
+ button.disabled=true;
+ try{
+   const {openBulkItems}=await import('./bulk-editor.js?v=20261213-2');
+   if(!button.isConnected||dialog.open)return;
+   openBulkItems({dialog,openDialog,closeDialog,esc,content,current:()=>content,stage:plan=>{
+     const previous=itemCategory;
+     itemCategory=plan.changes[0].item.categoryId||'';
+     if(!persist({...content,items:plan.items},undefined,false,true)){
+       itemCategory=previous;
+       return false;
+     }
+     toast('一括編集を作業一覧に追加しました。「変更内容を確認」から確定してください。');
+     return true;
+   }});
+ }catch{toast('Excel編集画面を開けませんでした。ページを再読み込みしてください。');}
+ finally{button.disabled=false;}
+});
 document.querySelector('#work-review')?.addEventListener('click',confirmWork);document.querySelector('#work-discard')?.addEventListener('click',()=>review('未反映の変更を取り消す',[['対象','作業中の変更だけを取り消し、公開側の内容へ戻します。']],()=>{try{saveWork(selected,null);work=null;published=read(selected);content=clone(published);render();return true;}catch{toast('取り消せませんでした。作業内容は残しています。');return false;}},null,null,{confirmLabel:'変更を取り消す',notice:'未反映の作業内容を取り消します。公開側の内容は変わりません。'}));
 app.querySelectorAll('[data-feature]').forEach(input=>input.onchange=()=>{
  const key=input.dataset.feature;
