@@ -1,6 +1,6 @@
 // © 2026 SIKUMI LAB — SITE BASE
-export const VERSION = '20261212-3';
-import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_CATEGORIES} from './site-config.js?v=20261212-3';
+export const VERSION = '20261213-1';
+import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_CATEGORIES} from './site-config.js?v=20261213-1';
 export const PROFILES = { shop: '小さなお店', school: '教室', service: 'サービス業', restaurant: '飲食店', zakka: '雑貨店' };
 export const STORAGE_KEY = 'site-base-display-sample-v1';
 export const CATEGORY_NAME_LIMIT = 50;
@@ -15,6 +15,32 @@ const badgeSegments=new Intl.Segmenter('ja',{granularity:'grapheme'});
 export const badgeLength = text => [...badgeSegments.segment(String(text??''))].length;
 export function itemCategoriesEnabled(profile) {
   return ITEM_CATEGORIES.enabled===true||ITEM_CATEGORIES.demo?.[profile]===true;
+}
+export const featureLabels = {
+  categories:'カテゴリ別表示', news:'お知らせ', pickup:'ピックアップ', badges:'NEW・その他のバッジ',
+  photos:'ページの写真', images:'掲載内容・お知らせの写真', videos:'動画', contact:'問い合わせフォーム',
+  updated:'最終更新日', schedule:'予約公開・自動終了の日時入力'
+};
+export function featuresOf(data) {
+  return Object.fromEntries(Object.keys(featureLabels).map(key=>[key,
+    data.features?.[key] ?? (key==='categories'?itemCategoriesEnabled(data.profile):true)]));
+}
+// Create a public copy. Never strip the saved draft or its publication periods.
+export function displayContent(data) {
+  const flags=featuresOf(data);
+  const project=entry=>{
+    const item={...entry};
+    if(!flags.images)item.image='';
+    if(!flags.videos)delete item.videoSrc;
+    if(!flags.badges)Object.assign(item,{badges:[],customBadge:'',customBadgeEnabled:false,newEnabled:false});
+    if(!flags.pickup && 'featured' in item)item.featured=false;
+    if(!flags.categories)delete item.categoryId;
+    return item;
+  };
+  return {...data,features:flags,
+    categories:flags.categories?categoriesOf(data):[],
+    photos:flags.photos?data.photos:{},
+    items:data.items.map(project),news:flags.news?data.news.map(project):[]};
 }
 export function categoryName(input) {
   const value=typeof input==='string'?input.trim().normalize('NFC'):'';
@@ -51,7 +77,7 @@ export function validateItemCategories(items,categories) {
   }
 }
 export function itemGroups(content,items) {
-  if(!itemCategoriesEnabled(content.profile))return [{id:null,name:'',items}];
+  if(!featuresOf(content).categories)return [{id:null,name:'',items}];
   const groups=new Map(categoriesOf(content).map(category=>[category.id,{...category,items:[]}]));
   const unassigned={id:null,name:'その他',items:[]};
   for(const item of items)(groups.get(item.categoryId)??unassigned).items.push(item);
@@ -112,9 +138,11 @@ export function newsDateOrder(news) {
 }
 export function orderedNews(content) {
   // Existing saved sites retain their date order until an explicit news edit.
+  if(content.features?.pickup===false)return content.newsOrderMode==='manual'?content.news.slice():content.news.slice().sort((a,b)=>b.articleAt-a.articleAt);
   return content.newsOrderMode==='manual'?content.news.slice().sort(pickupFirst):newsDateOrder(content.news);
 }
 export function publishedNews(content,time) {
+  if(content.features?.news===false)return [];
   return orderedNews(content).filter(n=>stateOf(n,time)==='公開中').slice(0,10);
 }
 export function seed(profile='shop', now=Date.now()) {
@@ -176,7 +204,7 @@ export function preparePublication(before,draft,reapply,now) {
 
 // Editing work is stored separately and is never read by the public renderer.
 export const WORK_KEY='site-base-display-work-v1';
-export const publicPart=c=>({shop:c.shop,photos:c.photos,categories:categoriesOf(c),items:c.items,news:c.news,days:c.days,newsOrderMode:c.newsOrderMode??'date'});
+export const publicPart=c=>({features:featuresOf(c),shop:c.shop,photos:c.photos,categories:categoriesOf(c),items:c.items,news:c.news,days:c.days,newsOrderMode:c.newsOrderMode??'date'});
 export const workChanged=(base,draft)=>JSON.stringify(publicPart(base))!==JSON.stringify(publicPart(draft));
 export function readWork(profile){
   try{
@@ -192,6 +220,41 @@ export function saveWork(profile,work){
   if(work)all[profile]=work;else delete all[profile];
   if(Object.keys(all).length)localStorage.setItem(WORK_KEY,JSON.stringify(all));else localStorage.removeItem(WORK_KEY);
 }
+// Compare the rendered listing, without administrative fields or future dates.
+function visibleSnapshot(source,time) {
+  const content=displayContent(source);
+  const entry=i=>[i.id,i.name,i.price||'',i.body||'',i.image||'',i.imageFit||'cover',i.videoSrc||'',
+    badgeLabels(i),!!hasNew(i,time,content.days)];
+  const shop=content.shop;
+  const items=content.items.filter(i=>stateOf(i,time)==='公開中');
+  const groups=itemGroups(content,items).map(g=>[g.name,g.items.map(entry)]);
+  const news=publishedNews(content,time).map(n=>[entry(n),!!n.featured,displayDate(n.articleAt)]);
+  return JSON.stringify([
+    [shop.name,shop.intro,shop.description,shop.itemsLabel,shop.address,shop.hours,shop.closed,shop.kind,shop.category],
+    Object.entries(content.photos).sort(([a],[b])=>a.localeCompare(b)).map(([id,p])=>[id,p.src,p.alt]),
+    groups,news,content.features.contact,content.features.news,content.features.updated
+  ]);
+}
+
+// Evaluate boundaries since the last commit. No cron job and no writes on reads.
+// An item beyond the ten visible news entries cannot advance the public date.
+export function publicUpdatedAt(content,now=Date.now()) {
+  const baseline=content.lastUpdated;
+  const since=content.committedAt??baseline;
+  const events=new Set();
+  for(const entry of [...content.items,...content.news]){
+    if(!entry.published||entry.hidden)continue;
+    for(const t of [entry.startAt,entry.endAt]){
+      if(t>since && t<=now)events.add(t);
+    }
+  }
+  for(const t of [...events].sort((a,b)=>b-a)){
+    const changed=content.items.some(i=>stateOf(i,t-1)!==stateOf(i,t));
+    if(changed || JSON.stringify(publishedNews(content,t-1).map(i=>i.id))!==JSON.stringify(publishedNews(content,t).map(i=>i.id)))return t;
+  }
+  return baseline;
+}
+
 export function prepareWork(base,draft,current,time){
   if(workChanged(base,current))throw new Error('別の画面で公開内容が更新されています。作業内容は残しています。更新内容を確認してから編集をやり直してください。');
   const next={...clone(current),...clone(publicPart(draft))};
@@ -204,5 +267,8 @@ export function prepareWork(base,draft,current,time){
     if(final.endAt&&final.endAt<=(final.startAt||time))throw new Error(`${item.name}：終了日時は公開日時より後にしてください。`);
     delete final.reapplyNew;return final;
   });
-  next.lastUpdated=time;return next;
+  next.lastUpdated=visibleSnapshot(current,time)===visibleSnapshot(next,time)
+    ? publicUpdatedAt(current,time) : time;
+  next.committedAt=time;
+  return next;
 }

@@ -141,3 +141,16 @@ dialog.media-viewer{inset:0;margin:auto;width:min(1080px,calc(100vw - 24px));max
 @media(orientation:landscape) and (max-height:540px) and (min-width:701px){
   .news-detail,dialog.item-detail{width:min(736px,calc(100vw - 64px))}
 }
+
+.feature-list{display:grid;gap:0;margin-top:12px}
+.feature-row{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding:14px 2px;cursor:pointer;line-height:1.55}
+.feature-row small{display:block;color:var(--muted);font-size:.89rem;font-weight:400;margin-top:3px}
+.feature-row input[type=checkbox]{appearance:none;flex:0 0 54px;width:54px;height:30px;min-height:0;margin:0;padding:3px;border-radius:20px;border:0;background:#66737a;cursor:pointer}
+.feature-row input[type=checkbox]:checked{background:var(--switch-color,#245b50)}
+.feature-row input:before{content:"";display:block;width:24px;height:24px;border-radius:50%;background:white}
+.feature-row input:checked:before{transform:translateX(24px)}
+.feature-row input:focus-visible{outline:3px solid #aa6500;outline-offset:3px}
+.feature-row input:disabled{opacity:.45;cursor:default}
+.feature-row .flag-state{margin-left:auto;font-size:.85rem;font-weight:bold}
+
+#editor-form [hidden],.admin-panels .panel[hidden]{display:none!important}
