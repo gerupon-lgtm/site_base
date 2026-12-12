@@ -1,4 +1,5 @@
 // © 2026 SIKUMI LAB — SITE BASE
+import {detailImage} from './item-details.js?v=20261212-1';
 export function newsList(news,esc,renderBadges) {
   return news.map(n=>`<article class="news-card ${n.featured?'featured':''}"><h3><button class="news-title" data-news="${esc(n.id)}" aria-expanded="false" aria-controls="news-detail"><span class="news-title-label"><span>${esc(n.name)}</span>${n.featured?'<span class="badge">ピックアップ</span>':''}${renderBadges(n)}</span><span class="news-open-icon" aria-hidden="true">＋</span></button></h3></article>`).join('')||'<p>現在掲載中のお知らせはありません。</p>';
 }
@@ -13,7 +14,7 @@ export function closeNewsDetail(restoreFocus=false) {
   activeTrigger=null;
 }
 
-export function bindNewsDetails(news,{esc,lines,imgSrc,badges,displayDate}) {
+export function bindNewsDetails(news,{esc,lines,imgSrc,badges,displayDate,imageFit,openMedia}) {
   const panel=document.querySelector('#news-detail');
   panel.querySelector('.news-detail-close').onclick=()=>closeNewsDetail(true);
   document.querySelectorAll('[data-news]').forEach(trigger=>trigger.onclick=()=>{
@@ -22,19 +23,23 @@ export function bindNewsDetails(news,{esc,lines,imgSrc,badges,displayDate}) {
     if(!article)return;
     closeNewsDetail();activeTrigger=trigger;
     panel.querySelector('h2').textContent=article.name;
-    panel.querySelector('.news-detail-content').innerHTML=`<div class="news-detail-meta"><time>${displayDate(article.articleAt)}</time>${article.featured?'<span>ピックアップ</span>':''}${badges(article)}</div>${article.image?`<img src="${imgSrc(article.image)}" alt="${esc(article.name)}">`:""}<p class="pre">${lines(article.body)}</p>`;
+    const body=panel.querySelector('.news-detail-content');
+    const expand=imageFit(article)==='contain';
+    body.innerHTML=`<div class="news-detail-meta"><time>${displayDate(article.articleAt)}</time>${article.featured?'<span>ピックアップ</span>':''}${badges(article)}</div><div class="detail-layout${article.image?' has-media':''}">${detailImage(article,{esc,imgSrc,expand,className:expand?'full-media':''})}<div class="detail-copy"><p class="pre">${lines(article.body)}</p></div></div>`;
+    const mediaButton=body.querySelector('[data-expand-media]');
+    if(mediaButton)mediaButton.onclick=()=>openMedia(mediaButton);
     panel.hidden=false;trigger.setAttribute('aria-expanded','true');
-    panel.querySelector('.news-detail-content').scrollTop=0;
+    body.tabIndex=0;
+    body.scrollTop=0;
     panel.querySelector('.news-detail-close').focus({preventScroll:true});
   });
 }
 
-document.addEventListener('pointerdown',event=>{
-  if(activeTrigger&&!event.target.closest('#news-detail')&&!event.target.closest('[data-news]'))closeNewsDetail();
-});
+function closeFromOutside(event){
+  if(activeTrigger&&!event.target.closest('#news-detail,#media-viewer,[data-news]')&&!document.querySelector('#media-viewer')?.open)closeNewsDetail();
+}
+document.addEventListener('pointerdown',closeFromOutside);
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&activeTrigger){event.preventDefault();closeNewsDetail(true);}
+  if(event.key==='Escape'&&activeTrigger&&!document.querySelector('#media-viewer')?.open){event.preventDefault();closeNewsDetail(true);}
 });
-document.addEventListener('focusin',event=>{
-  if(activeTrigger&&!event.target.closest('#news-detail')&&!event.target.closest('[data-news]'))closeNewsDetail();
-});
+document.addEventListener('focusin',closeFromOutside);

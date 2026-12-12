@@ -12,6 +12,16 @@ export const BADGE_OPTIONS = [
   {id:'ended',label:'終了'},
 ];
 export const CUSTOM_BADGE_LIMIT = 6;
+// Enable categories per site. Initial categories are used for new sites and
+// existing sites without a saved category list. Keep each ID on rename.
+export const ITEM_CATEGORIES = {
+  enabled:false,
+  initial:[],
+  demo:{restaurant:true},
+};
+// Photos fill the frame by default. Use 'contain' for images with text or diagrams.
+export const ITEM_IMAGE_FIT = 'cover';
+export const NEWS_IMAGE_FIT = 'cover';
 export const PAGE_IMAGE_SLOTS = [
   {id:'hero',label:'トップ画像',defaultSrc:'./assets/atelier.svg',defaultAlt:'お店・教室・サービスの紹介画像'},
   {id:'access',label:'ご案内の画像',defaultSrc:'./assets/atelier.svg',defaultAlt:'お店・教室・サービスの場所のご案内'},
