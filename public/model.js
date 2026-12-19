@@ -1,6 +1,6 @@
 // © 2026 SIKUMI LAB — SITE BASE
-export const VERSION = '20261213-2';
-import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_CATEGORIES} from './site-config.js?v=20261213-2';
+export const VERSION = '20261219-1';
+import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_CATEGORIES} from './site-config.js?v=20261219-1';
 export const PROFILES = { shop: '小さなお店', school: '教室', service: 'サービス業', restaurant: '飲食店', zakka: '雑貨店' };
 export const STORAGE_KEY = 'site-base-display-sample-v1';
 export const CATEGORY_NAME_LIMIT = 50;
@@ -34,7 +34,7 @@ export function displayContent(data) {
     if(!flags.videos)delete item.videoSrc;
     if(!flags.badges)Object.assign(item,{badges:[],customBadge:'',customBadgeEnabled:false,newEnabled:false});
     if(!flags.pickup && 'featured' in item)item.featured=false;
-    if(!flags.categories)delete item.categoryId;
+    if(!flags.categories){delete item.categoryId;delete item.extraCategoryIds;}
     return item;
   };
   return {...data,features:flags,
@@ -71,10 +71,15 @@ export function categoriesOf(content) {
 export function validateItemCategories(items,categories) {
   const categoryIds=new Set(categories.map(category=>category.id));
   for(const item of items){
+    const extra=item.extraCategoryIds??[];
+    if(!Array.isArray(extra)||new Set(extra).size!==extra.length||extra.some(id=>!item.categoryId||id===item.categoryId||!categoryIds.has(id)))throw Error('主カテゴリと追加カテゴリの指定を確認してください。');
     if(item.categoryId!=null&&item.categoryId!==''&&!categoryIds.has(item.categoryId)){
       throw new Error(`${item.name}のカテゴリを確認してください。`);
     }
   }
+}
+export function categoryFilters(content,items){
+  return [...categoriesOf(content),{id:'',name:'その他'}].map(c=>({...c,items:items.filter(i=>(i.categoryId||'')===c.id||i.extraCategoryIds?.includes(c.id))})).filter(c=>c.items.length);
 }
 export function itemGroups(content,items) {
   if(!featuresOf(content).categories)return [{id:null,name:'',items}];
@@ -163,6 +168,7 @@ export function seed(profile='shop', now=Date.now()) {
     const image=restaurant?(i===1?'./assets/restaurant-menu.png':''):zakka?['./assets/cup.svg','./assets/vase.svg','',''][i]:`./assets/${i===1?'bowl':i===2?'vase':'cup'}.svg`;
     const videoSrc=restaurant&&i===1?'./assets/restaurant-sample.mp4':zakka&&i===0?'./assets/shop-sample.mp4':'';
     return {
+      ...(zakka&&i===0&&categories.some(c=>c.id==='interior')&&categoryId==='tableware'?{extraCategoryIds:['interior']}:{}),
       ...common,id:`item-${i}`,name,price:t.prices[i],body:t.notes[i],
       image,...(videoSrc?{videoSrc}:{}),
       ...(restaurant&&i===1?{imageFit:'contain'}:{}),
@@ -170,7 +176,7 @@ export function seed(profile='shop', now=Date.now()) {
       newEnabled:i!==2,newMode:i===1?'manual':'auto',badges:i===0?['recommended']:i===1?['limited-quantity']:[],
     };
   });
-  return { profile,newsOrderMode:'manual',photos:pagePhotos(),sampleNewsRevision:2,days:14,lastUpdated:now-day,shop:{...t,address:'三重県（住所はサンプルです）',hero:'./assets/atelier.svg'},categories,items,news:[{...common,id:'news-0',name:'秋の暮らしを楽しむ、小さなご案内',body:'季節を楽しむひとときをご用意しました。\n詳しい内容は、お気軽にお問い合わせください。',kind:'お知らせ',articleAt:now-day,image:'./assets/atelier.svg',featured:true,price:''},{...common,id:'news-2',name:'今月の営業・受付時間について',body:'今月も通常の営業時間・受付時間でお待ちしています。\n臨時のお休みや時間の変更がある場合は、このお知らせでご案内します。',kind:'お知らせ',articleAt:now-2*day,image:'./assets/cup.svg',featured:false,price:''},{...common,id:'news-3',name:'季節のおすすめを追加しました',body:'暮らしを楽しむ、季節のおすすめを追加しました。\n掲載内容の一覧でご覧いただけます。気になるものがあれば、お気軽にお問い合わせください。',kind:'お知らせ',articleAt:now-3*day,image:'./assets/vase.svg',featured:false,price:''},{...common,id:'news-1',name:'来週から始まる期間限定のご案内',body:'公開予約の見本です。設定画面で表示確認時刻を進めると、ご案内が表示されます。',kind:'キャンペーン',badges:['limited-time','campaign'],articleAt:now+7*day,startAt:now+7*day,endAt:now+14*day,firstPublishedAt:now+7*day,newStartedAt:now+7*day,image:'./assets/vase.svg',featured:false,price:''}],inquiries:[{id:'inquiry-0',name:'デモのお問い合わせ',email:'sample@example.com',body:'掲載されている内容について、詳しく知りたいです。（架空の相談です）',receivedAt:now-day,status:'未対応',memo:'',notification:'メール通知の表示見本'}]};
+  return { profile,...(zakka?{categoryDisplay:'filter',showCategoryCounts:true}:{}),newsOrderMode:'manual',photos:pagePhotos(),sampleNewsRevision:2,days:14,lastUpdated:now-day,shop:{...t,address:'三重県（住所はサンプルです）',hero:'./assets/atelier.svg'},categories,items,news:[{...common,id:'news-0',name:'秋の暮らしを楽しむ、小さなご案内',body:'季節を楽しむひとときをご用意しました。\n詳しい内容は、お気軽にお問い合わせください。',kind:'お知らせ',articleAt:now-day,image:'./assets/atelier.svg',featured:true,price:''},{...common,id:'news-2',name:'今月の営業・受付時間について',body:'今月も通常の営業時間・受付時間でお待ちしています。\n臨時のお休みや時間の変更がある場合は、このお知らせでご案内します。',kind:'お知らせ',articleAt:now-2*day,image:'./assets/cup.svg',featured:false,price:''},{...common,id:'news-3',name:'季節のおすすめを追加しました',body:'暮らしを楽しむ、季節のおすすめを追加しました。\n掲載内容の一覧でご覧いただけます。気になるものがあれば、お気軽にお問い合わせください。',kind:'お知らせ',articleAt:now-3*day,image:'./assets/vase.svg',featured:false,price:''},{...common,id:'news-1',name:'来週から始まる期間限定のご案内',body:'公開予約の見本です。設定画面で表示確認時刻を進めると、ご案内が表示されます。',kind:'キャンペーン',badges:['limited-time','campaign'],articleAt:now+7*day,startAt:now+7*day,endAt:now+14*day,firstPublishedAt:now+7*day,newStartedAt:now+7*day,image:'./assets/vase.svg',featured:false,price:''}],inquiries:[{id:'inquiry-0',name:'デモのお問い合わせ',email:'sample@example.com',body:'掲載されている内容について、詳しく知りたいです。（架空の相談です）',receivedAt:now-day,status:'未対応',memo:'',notification:'メール通知の表示見本'}]};
 }
 export function readAll() {
   try { const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}'); return v&&typeof v==='object'&&!Array.isArray(v)?v:{}; } catch { return {}; }
@@ -204,7 +210,7 @@ export function preparePublication(before,draft,reapply,now) {
 
 // Editing work is stored separately and is never read by the public renderer.
 export const WORK_KEY='site-base-display-work-v1';
-export const publicPart=c=>({features:featuresOf(c),shop:c.shop,photos:c.photos,categories:categoriesOf(c),items:c.items,news:c.news,days:c.days,newsOrderMode:c.newsOrderMode??'date'});
+export const publicPart=c=>({features:featuresOf(c),shop:c.shop,photos:c.photos,categories:categoriesOf(c),categoryDisplay:c.categoryDisplay??'headings',showCategoryCounts:c.showCategoryCounts??false,items:c.items,news:c.news,days:c.days,newsOrderMode:c.newsOrderMode??'date'});
 export const workChanged=(base,draft)=>JSON.stringify(publicPart(base))!==JSON.stringify(publicPart(draft));
 export function readWork(profile){
   try{
@@ -232,6 +238,7 @@ function visibleSnapshot(source,time) {
   return JSON.stringify([
     [shop.name,shop.intro,shop.description,shop.itemsLabel,shop.address,shop.hours,shop.closed,shop.kind,shop.category],
     Object.entries(content.photos).sort(([a],[b])=>a.localeCompare(b)).map(([id,p])=>[id,p.src,p.alt]),
+    ...(content.features.categories?[content.categoryDisplay??'headings',!!content.showCategoryCounts,...(content.categoryDisplay==='filter'?[items.map(entry),categoryFilters(content,items).map(g=>[g.name,g.items.map(i=>i.id)])]:[])]:[]),
     groups,news,content.features.contact,content.features.news,content.features.updated
   ]);
 }

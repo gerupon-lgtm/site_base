@@ -1,10 +1,10 @@
 // © 2026 SIKUMI LAB — Convert between editable rows and a single staged item list.
-import {categoriesOf,featuresOf} from './model.js?v=20261213-2';
+import {categoriesOf,featuresOf} from './model.js?v=20261219-1';
 
 export const ITEM_LIMIT=100;
 
 export function columns(content){
-  return ['管理ID','名称','価格','説明文',...(featuresOf(content).categories?['カテゴリ']:[])];
+  return ['管理ID','名称','価格','説明文',...(featuresOf(content).categories?['カテゴリ','追加カテゴリ']:[])];
 }
 export function categoryNames(content){
   return featuresOf(content).categories ? categoriesOf(content).map(c=>c.name) : [];
@@ -12,7 +12,7 @@ export function categoryNames(content){
 export function itemRows(content){
   const grouped=featuresOf(content).categories;
   const names=new Map(categoriesOf(content).map(c=>[c.id,c.name]));
-  return content.items.map(i=>[i.id,i.name,i.price||'',i.body||'',...(grouped?[names.get(i.categoryId)||'']:[])]);
+  return content.items.map(i=>[i.id,i.name,i.price||'',i.body||'',...(grouped?[names.get(i.categoryId)||'',(i.extraCategoryIds||[]).map(id=>names.get(id)).join('\n')]:[])]);
 }
 
 // Restrict a workbook to this site/profile and the list it was exported from.
@@ -42,7 +42,7 @@ export function planImport(content,rows,mode){
   const items=content.items.slice(),seen=new Set(),changes=[],errors=[];
   let add=0,update=0,hide=0,unchanged=0;
   for(const {line,values} of rows){
-    const [id,name,price,body,category='']=values.map(s=>s.trim());
+    const [id,name,price,body,category='',additional='']=values.map(s=>s.trim());
     const error=message=>errors.push(`${line}行目　${message}`);
     if(id&&!positions.has(id)){error('管理IDが一覧にありません。新規登録は管理IDを空欄にしてください。');continue;}
     if(id&&seen.has(id)){error('管理IDが重複しています。');continue;}
@@ -65,6 +65,19 @@ export function planImport(content,rows,mode){
       if((old?.categoryId||'')!==(target?.id||'')){
         edits.push(['カテゴリ',cats.find(c=>c.id===old?.categoryId)?.name||'',target?.name||'']);
         item.categoryId=target?.id||'';
+      }
+    }
+    if(grouped){
+      const previous=old?.extraCategoryIds||[];
+      const extras=additional?additional.split(/\r?\n/).map(n=>byName.get(normalize(n.trim()))?.id)
+        :replace?[]:previous.filter(id=>id!==item.categoryId);
+      if(extras.some(v=>!v||!item.categoryId||v===item.categoryId)||new Set(extras).size!==extras.length){
+        error('追加カテゴリは登録済みの名前をセル内改行で区切り、主カテゴリと重複しないようにしてください。');continue;
+      }
+      if(JSON.stringify(extras)!==JSON.stringify(previous)){
+        const labels=ids=>ids.map(id=>cats.find(c=>c.id===id)?.name).join('、');
+        edits.push(['追加カテゴリ',labels(previous),labels(extras)]);
+        if(extras.length)item.extraCategoryIds=extras;else delete item.extraCategoryIds;
       }
     }
     if(!old){

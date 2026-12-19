@@ -1,13 +1,13 @@
 // © 2026 SIKUMI LAB — A small, self-contained .xlsx template for the item editor.
-import {zipSync,unzipSync} from './zip.js?v=20261213-2';
-import {columns,categoryNames,itemRows,listStamp,ITEM_LIMIT} from './bulk-items.js?v=20261213-2';
+import {zipSync,unzipSync} from './zip.js?v=20261219-1';
+import {columns,categoryNames,itemRows,listStamp,ITEM_LIMIT} from './bulk-items.js?v=20261219-1';
 
 const sheetNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const relNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const pkgNS='http://schemas.openxmlformats.org/package/2006/relationships';
 const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.';
 const xml=s=>new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+s);
-const letters='ABCDE';
+const letters='ABCDEF';
 const encode=s=>String(s).replace(/_x[\da-f]{4}_/gi,v=>'_x005F_'+v.slice(1))
   .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const cell=(ref,v,style=0)=>`<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${encode(v)}</t></is></c>`;
@@ -37,14 +37,14 @@ export async function createWorkbook(content,blank=false,site=location.origin){
   const last=letters[headers.length-1],end=ITEM_LIMIT+4;
   const title=`${content.shop.name}　／　${content.shop.itemsLabel}　　${blank?'新規登録用':'一括編集用'}`;
   const instructions=[
-    '管理IDは変更せず、新規の行は空欄にします。名称は100文字、価格は100文字、説明文は2,000文字まで。',
+    '管理IDは変更せず、新規の行は空欄にします。名称は100文字、価格は100文字、説明文は2,000文字まで。'+(headers.length===6?' 追加カテゴリはセル内改行で区切ります。':''),
     '価格は「850円」のように表示する文字を入力。差分更新では空欄の項目は変更せず、上書きでは空欄を消去、一覧にない品目を非表示にします。'
   ];
   let rows=row(1,cell('A1',title,1),36)+instructions.map((s,i)=>row(i+2,cell('A'+(i+2),s,2),30)).join('');
   rows+=row(4,headers.map((h,i)=>cell(letters[i]+4,h,3)).join(''),28);
   for(let i=0;i<ITEM_LIMIT;i++){
     const line=i+5;
-    const height=Math.min(180,Math.max(30,18*(data[i]?.[3].split('\n').reduce((n,s)=>n+Math.max(1,Math.ceil([...s].length/26)),0)||1)));
+    const height=Math.min(180,Math.max(30,18*(data[i]?.[5]?.split("\n").length||1),18*(data[i]?.[3].split('\n').reduce((n,s)=>n+Math.max(1,Math.ceil([...s].length/26)),0)||1)));
     rows+=row(line,headers.map((_,j)=>cell(letters[j]+line,data[i]?.[j]??'',j===0?4:5+i%2)).join(''),data[i]?.[0].length>24?Math.max(height,40):height);
   }
   const contentTypes=[['workbook.xml','sheet'],['styles.xml','styles'],['worksheets/sheet1.xml','worksheet'],['worksheets/sheet2.xml','worksheet']];
@@ -53,7 +53,7 @@ export async function createWorkbook(content,blank=false,site=location.origin){
     <sheet name="掲載内容" sheetId="1" r:id="rId1"/><sheet name="設定" sheetId="2" state="hidden" r:id="rId2"/>
     </sheets>${cats.length?`<definedNames><definedName name="CategoryNames">'設定'!$A$2:$A$${cats.length+1}</definedName></definedNames>`:''}</workbook>`);
   const sheet=xml(`<worksheet xmlns="${sheetNS}"><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
-    <cols>${[26,32,21,62,22].slice(0,headers.length).map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${width}" customWidth="1"/>`).join('')}</cols>
+    <cols>${[26,32,21,62,22,32].slice(0,headers.length).map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${width}" customWidth="1"/>`).join('')}</cols>
     <sheetData>${rows}</sheetData><autoFilter ref="A4:${last}${end}"/>
     <mergeCells count="3">${[1,2,3].map(n=>`<mergeCell ref="A${n}:${last}${n}"/>`).join('')}</mergeCells>
     ${cats.length?`<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" error="登録済みのカテゴリを選んでください。" sqref="E5:E${end}"><formula1>CategoryNames</formula1></dataValidation></dataValidations>`:''}

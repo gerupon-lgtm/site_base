@@ -1,13 +1,13 @@
 // © 2026 SIKUMI LAB — SITE BASE
-import {VERSION,PROFILES,clone,read as readLocal,readAll,save,seed,stateOf,hasNew,publicUpdatedAt,publishedNews,orderedNews,newsDateOrder,displayDate,dateInput,preparePublication,badgeIds,badgeLabels,badgeLength,customBadgeText,WORK_KEY,publicPart,workChanged,readWork,saveWork,prepareWork} from './model.js?v=20261213-2';
-import {CONDITIONS, CONDITIONS_REVISION} from './conditions.js?v=20261213-2';
-import {featuresOf,featureLabels,displayContent,itemGroups,categoriesOf,categoryChanges,validateCategories,CATEGORY_NAME_LIMIT,CATEGORY_LIMIT} from './model.js?v=20261213-2';
-import {newsList,newsDetailShell,bindNewsDetails,closeNewsDetail} from './news-details.js?v=20261213-2';
-import {itemCards,itemDetailShell,bindItemDetails,closeItemDetail,mediaViewerShell,bindMediaViewer} from './item-details.js?v=20261213-2';
-import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_IMAGE_FIT,NEWS_IMAGE_FIT} from './site-config.js?v=20261213-2';
-import {attachReorder} from './reorder.js?v=20261213-2';
-import {previewVideo,resetVideo,saveLocalVideo,validateVideoFile} from './media.js?v=20261213-2';
-import {CONNECTED,CONNECTED_PROFILES,readShared,loadShared,publishShared,submitSharedInquiry,updateSharedInquiry,retrySharedInquiry,sharedHistory,retrySharedPublication} from './connection.js?v=20261213-2';
+import {VERSION,PROFILES,clone,read as readLocal,readAll,save,seed,stateOf,hasNew,publicUpdatedAt,publishedNews,orderedNews,newsDateOrder,displayDate,dateInput,preparePublication,badgeIds,badgeLabels,badgeLength,customBadgeText,WORK_KEY,publicPart,workChanged,readWork,saveWork,prepareWork} from './model.js?v=20261219-1';
+import {CONDITIONS, CONDITIONS_REVISION} from './conditions.js?v=20261219-1';
+import {featuresOf,featureLabels,displayContent,categoryFilters,itemGroups,categoriesOf,categoryChanges,validateCategories,CATEGORY_NAME_LIMIT,CATEGORY_LIMIT} from './model.js?v=20261219-1';
+import {newsList,newsDetailShell,bindNewsDetails,closeNewsDetail} from './news-details.js?v=20261219-1';
+import {itemCards,itemDetailShell,bindItemDetails,closeItemDetail,mediaViewerShell,bindMediaViewer} from './item-details.js?v=20261219-1';
+import {PAGE_IMAGE_SLOTS,BADGE_OPTIONS,CUSTOM_BADGE_LIMIT,ITEM_IMAGE_FIT,NEWS_IMAGE_FIT} from './site-config.js?v=20261219-1';
+import {attachReorder} from './reorder.js?v=20261219-1';
+import {previewVideo,resetVideo,saveLocalVideo,validateVideoFile} from './media.js?v=20261219-1';
+import {CONNECTED,CONNECTED_PROFILES,readShared,loadShared,publishShared,submitSharedInquiry,updateSharedInquiry,retrySharedInquiry,sharedHistory,retrySharedPublication} from './connection.js?v=20261219-1';
 const read=profile=>CONNECTED?(readShared()||seed(profile)):readLocal(profile);
 const profile=new URLSearchParams(location.search).get('profile');
 const profiles=Object.entries(PROFILES).filter(([id])=>!CONNECTED||CONNECTED_PROFILES.includes(id));
@@ -48,10 +48,13 @@ function reviewGroup(title,kind,status,rows,photos='',id=''){
  const added=status.includes(' · 追加');
  return `<section class="review-group" data-review-kind="${esc(kind)}" data-review-id="${esc(id)}"><header><h3>${esc(title)}</h3><p class="small muted">${esc(status)}</p></header><dl class="compact-fields">${rows.filter(([label])=>!added||label!=='名称').map(([label,before,after])=>`<div><dt>${esc(label)}</dt><dd>${added?'':`<span class="review-before">${lines(before)}</span><span class="review-arrow" aria-label="から"> → </span>`}<strong>${lines(after)}</strong></dd></div>`).join('')}</dl>${photos}</section>`;
 }
+const modes={headings:'見出し',filter:'絞り込み',accordion:'折りたたみ'};
 function groupedReview(base,snapshot,prepared){
  const groups=[];
   const nameOf=(state,id)=>categoriesOf(state).find(category=>category.id===id)?.name??'カテゴリなし';
   {
+    const label=c=>modes[c.categoryDisplay??'headings']+(c.showCategoryCounts?'・件数あり':'・件数なし');
+    if(label(base)!==label(snapshot))groups.push(reviewGroup('カテゴリの見せ方','categories','表示設定',[['表示方法',label(base),label(snapshot)]]));
     const before=categoriesOf(base),after=categoriesOf(snapshot);
     const {added,renamed,removed,reordered}=categoryChanges(before,after);
     for(const {id,name} of added)groups.push(reviewGroup(name,'categories','カテゴリ · 追加',[['名称','',name]],'',id));
@@ -64,7 +67,7 @@ function groupedReview(base,snapshot,prepared){
   const label=key==='items'?'掲載内容':'お知らせ',beforeList=key==='news'?orderedNews({...base,features:snapshot.features}):base[key],afterList=key==='news'?orderedNews(snapshot):snapshot[key];
   const beforeIds=beforeList.filter(i=>afterList.some(next=>next.id===i.id)).map(i=>i.id),afterIds=afterList.filter(i=>beforeList.some(old=>old.id===i.id)).map(i=>i.id);
   const reordered=JSON.stringify(beforeIds)!==JSON.stringify(afterIds);
-  const categorized=key==='items'&&useCategories;
+  const categorized=key==='items'&&useCategories&&snapshot.categoryDisplay!=='filter';
   for(const [index,item]of afterList.entries()){
    const oldIndex=beforeList.findIndex(i=>i.id===item.id),old=beforeList[oldIndex];
    let beforePosition=oldIndex,afterPosition=index,orderChanged=reordered&&oldIndex!==index;
@@ -81,6 +84,10 @@ function groupedReview(base,snapshot,prepared){
    }
    if(old&&JSON.stringify(old)===JSON.stringify(item)&&!orderChanged)continue;
    const rows=[];
+    if(key==='items'&&JSON.stringify(old?.extraCategoryIds||[])!==JSON.stringify(item.extraCategoryIds||[])){
+      const extra=(state,i)=>i?.extraCategoryIds?.map(id=>nameOf(state,id)).join('、')||'なし';
+      rows.push(['追加カテゴリ',extra(base,old),extra(snapshot,item)]);
+    }
     if(key==='items'&&(old?.categoryId??'')!==(item.categoryId??''))rows.push(['カテゴリ',nameOf(base,old?.categoryId),nameOf(snapshot,item.categoryId)]);
    if(!old||orderChanged)rows.push([categorized?'カテゴリ内の表示順':'表示順',old?`${beforePosition+1}番目`:'なし',`${afterPosition+1}番目`]);
    for(const [field,title]of [['name','名称'],['price','価格'],['body','本文'],['hidden','表示状態'],['published','公開設定'],['startAt','公開日時'],['endAt','終了日時'],['newEnabled','NEW'],['newMode','NEWの消し方'],['featured','ピックアップ'],['kind','種類'],['articleAt','記事日付']])if(old?old[field]!==item[field]:item[field]!=null&&item[field]!==''&&(field==='newMode'?item.newEnabled:field==='published'?!item.published:typeof item[field]==='boolean'?item[field]:true))rows.push([title,reviewValue(field,old?.[field]),reviewValue(field,item[field])]);
@@ -137,8 +144,14 @@ function renderItems(content,items){
   const groups=itemGroups(content,items);
   const renderCards=(entries,heading)=>`<div class="cards">${itemCards(entries,{esc,imgSrc,badges,heading,imageFit:item=>item.imageFit||ITEM_IMAGE_FIT})}</div>`;
   if(!groups.some(group=>group.name))return renderCards(items,'h3');
+  const label=g=>esc(g.name)+(content.showCategoryCounts?' <small>'+g.items.length+'</small>':'');
+  if(content.categoryDisplay==='filter'){
+    const options=[{id:'',name:'すべて',items},...categoryFilters(content,items).map(g=>({...g,id:g.id||'~'}))];
+    return '<div class="category-chips" role="group" aria-label="カテゴリで絞り込み">'+options.map(g=>'<button type="button" data-filter="'+esc(g.id)+'" aria-pressed="false">'+label(g)+'</button>').join('')+'</div>'+renderCards(items,'h3');
+  }
+  if(content.categoryDisplay==='accordion')return groups.map(g=>'<details class="category-fold"><summary>'+label(g)+'</summary>'+renderCards(g.items,'h3')+'</details>').join('');
   const groupId=group=>group.id===null?'items-uncategorized':`items-category-${esc(group.id)}`;
-  return `<nav class="item-category-nav" aria-label="${esc(content.shop.itemsLabel)}のカテゴリ">${groups.map(group=>`<a href="#${groupId(group)}">${esc(group.name)}</a>`).join('')}</nav>${groups.map(group=>`<section class="item-category" id="${groupId(group)}" aria-labelledby="${groupId(group)}-title" tabindex="-1"><h3 id="${groupId(group)}-title">${esc(group.name)}</h3>${renderCards(group.items,'h4')}</section>`).join('')}`;
+  return `<nav class="item-category-nav" aria-label="${esc(content.shop.itemsLabel)}のカテゴリ">${groups.map(group=>`<a href="#${groupId(group)}">${label(group)}</a>`).join('')}</nav>${groups.map(group=>`<section class="item-category" id="${groupId(group)}" aria-labelledby="${groupId(group)}-title" tabindex="-1"><h3 id="${groupId(group)}-title">${label(group)}</h3>${renderCards(group.items,'h4')}</section>`).join('')}`;
 }
 function renderSite(content){
 const flags=content.features;
@@ -186,11 +199,18 @@ function categoryOptions(selectedId){
 function activeItems(){
  if(!useCategories)return content.items;
  const categories=categoriesOf(content);
+ if(content.categoryDisplay==='filter'){
+   if(itemCategory===null)itemCategory='~';
+   if(itemCategory==='~')return content.items;
+ }
  if(itemCategory===null||itemCategory&&!categories.some(category=>category.id===itemCategory))itemCategory=categories[0]?.id??'';
- return content.items.filter(item=>(item.categoryId??'')===itemCategory);
+ return content.items.filter(item=>(item.categoryId??'')===itemCategory||(content.categoryDisplay==='filter'&&item.extraCategoryIds?.includes(itemCategory)));
 }
 function categoryField(item){
- return useCategories?`<label class="field"><span>カテゴリ</span><select name="categoryId">${categoryOptions(item.categoryId??itemCategory)}</select></label>`:'';
+ return useCategories?`<label class="field"><span>主カテゴリ</span><select name="categoryId">${categoryOptions(item.categoryId??itemCategory)}</select></label>
+ <fieldset class="extra-categories"><legend>追加カテゴリ（絞り込み用）</legend>
+ ${categoriesOf(content).map(c=>`<label><input type="checkbox" name="extraCategoryIds" value="${esc(c.id)}" ${item.extraCategoryIds?.includes(c.id)?'checked':''}> ${esc(c.name)}</label>`).join('')}
+ </fieldset>`:'';
 }
 function imageFitField(item){
  const options=[['','サイトの既定'],['cover','中央で切り抜く'],['contain','全体を表示する（画面・図・文字入り資料など）']];
@@ -199,16 +219,19 @@ function imageFitField(item){
 function renderCategories(){
  const categories=categoriesOf(content);
  return `<div class="admin-heading"><div><h1>カテゴリ管理</h1><p class="muted">カテゴリの追加・改名と表示順の変更ができます。</p></div><button class="primary" id="category-add" ${categories.length>=CATEGORY_LIMIT?'disabled':''}>＋ カテゴリを追加</button></div>
- <p class="reorder-hint">長押しして移動 ／ 右端の↑↓でも移動</p>
+ <div class="category-settings"><label>公開画面の表示方法 <select id="category-display">${Object.entries(modes).map(([key,name])=>`<option value="${key}" ${key===(content.categoryDisplay??'headings')?'selected':''}>${name}</option>`).join('')}</select></label>
+  <label><input type="checkbox" id="category-counts" ${content.showCategoryCounts?'checked':''}> 件数を表示</label></div>
+  <p class="small muted">絞り込みでは追加カテゴリからも探せます。見出しと折りたたみでは主カテゴリに一度だけ表示します。</p>
+  <p class="reorder-hint">長押しして移動 ／ 右端の↑↓でも移動</p>
  <div data-reorder-list="categories" role="list" aria-label="カテゴリの表示順">${categories.map(({id,name},index)=>{
-  const count=content.items.filter(item=>item.categoryId===id).length;
+  const count=content.items.filter(item=>item.categoryId===id||item.extraCategoryIds?.includes(id)).length;
   return `<article class="list-row no-photo item-row reorderable" data-index="${index}" data-entry-id="${esc(id)}" role="listitem">
   <div class="item-copy"><h3>${esc(name)}</h3><p class="small muted">${count}件</p></div>
   <div class="actions row-controls"><button data-category-edit="${esc(id)}" aria-label="${esc(name)}を改名">改名</button><button data-category-move="${index}" data-direction="-1" aria-label="${esc(name)}を上へ" ${index===0?'disabled':''}>↑</button><button data-category-move="${index}" data-direction="1" aria-label="${esc(name)}を下へ" ${index===categories.length-1?'disabled':''}>↓</button>${count?'':`<button data-category-delete="${esc(id)}" aria-label="${esc(name)}を削除">削除</button>`}</div>
   </article>`;
  }).join('')||'<p>まだカテゴリがありません。</p>'}</div>`;
 }
-function renderPanel(){if(tab==='features')return featurePanel();if(tab==='categories')return renderCategories();if(tab==='items'||tab==='news'){const a=tab==='news'?orderedNews(content):activeItems();return `<div class="admin-heading"><div><h1>${tab==='items'?esc(content.shop.itemsLabel):'お知らせ'}</h1><p class="muted">${tab==='items'?'名称・価格・写真・表示順を変更できます。':`保存 ${a.length}/20件（非表示も含む）・公開表示は最大10件`}</p></div><div class="actions">${tab==='news'?`<button id="news-date-order" ${a.length<2?'disabled':''}>日付順に戻す</button>`:'<button type="button" id="bulk-items">Excelで一括編集</button>'}<button class="primary" data-add="${tab}" ${tab==='news'&&a.length>=20?'disabled':''}>＋ 新しく追加</button></div></div><div class="notice">${work&&workChanged(work.base,content)?'編集中の内容はまだ公開側に反映されていません。最後に上のボタンからまとめて確定します。':'未反映の変更はありません。編集後は、上のボタンからまとめて確定できます。'}<p class="clock-note">表示確認時刻：${displayDate(now(),true)}${localStorage.getItem('site-base-demo-clock')?'（手動設定）':'（現在時刻）'}</p></div>${tab==='items'&&useCategories?`<label class="field item-category-filter"><span>表示するカテゴリ</span><select id="items-category">${categoryOptions(itemCategory)}</select></label>`:''}${a.length?'<p class="reorder-hint">カードを長押しして移動 ／ 右端の↑↓でも移動</p>':''}${tab==='news'&&featuresOf(content).pickup?'<p class="small muted">ピックアップは先頭に固定します。それぞれの区分の中で並べ替えできます。「日付順に戻す」は投稿日が新しい順に並べ直します。反映には最後の確定が必要です。</p>':''}<div data-reorder-list="${tab}" role="list" aria-label="${tab==='items'?'掲載内容':'お知らせ'}の表示順">${a.map((i,index)=>row(i,tab,index,a.length,a)).join('')||'<p>まだ登録されていません。</p>'}</div>`;}
+function renderPanel(){if(tab==='features')return featurePanel();if(tab==='categories')return renderCategories();if(tab==='items'||tab==='news'){const a=tab==='news'?orderedNews(content):activeItems();return `<div class="admin-heading"><div><h1>${tab==='items'?esc(content.shop.itemsLabel):'お知らせ'}</h1><p class="muted">${tab==='items'?'名称・価格・写真・表示順を変更できます。':`保存 ${a.length}/20件（非表示も含む）・公開表示は最大10件`}</p></div><div class="actions">${tab==='news'?`<button id="news-date-order" ${a.length<2?'disabled':''}>日付順に戻す</button>`:'<button type="button" id="bulk-items">Excelで一括編集</button>'}<button class="primary" data-add="${tab}" ${tab==='news'&&a.length>=20?'disabled':''}>＋ 新しく追加</button></div></div><div class="notice">${work&&workChanged(work.base,content)?'編集中の内容はまだ公開側に反映されていません。最後に上のボタンからまとめて確定します。':'未反映の変更はありません。編集後は、上のボタンからまとめて確定できます。'}<p class="clock-note">表示確認時刻：${displayDate(now(),true)}${localStorage.getItem('site-base-demo-clock')?'（手動設定）':'（現在時刻）'}</p></div>${tab==='items'&&useCategories?`<label class="field item-category-filter"><span>表示するカテゴリ</span><select id="items-category">${content.categoryDisplay==='filter'?`<option value="~" ${itemCategory==='~'?'selected':''}>すべて（全体の表示順）</option>`:''}${categoryOptions(itemCategory)}</select></label>`:''}${a.length?'<p class="reorder-hint">カードを長押しして移動 ／ 右端の↑↓でも移動</p>':''}${tab==='news'&&featuresOf(content).pickup?'<p class="small muted">ピックアップは先頭に固定します。それぞれの区分の中で並べ替えできます。「日付順に戻す」は投稿日が新しい順に並べ直します。反映には最後の確定が必要です。</p>':''}<div data-reorder-list="${tab}" role="list" aria-label="${tab==='items'?'掲載内容':'お知らせ'}の表示順">${a.map((i,index)=>row(i,tab,index,a.length,a)).join('')||'<p>まだ登録されていません。</p>'}</div>`;}
 if(tab==='photos')return `<h1>ページの写真</h1><p class="muted">トップやご案内など、ページ内の写真をそれぞれ差し替えられます。</p><div class="notice">写真の配置と表示枠は初期設定で用意します。縦横比を保ち、表示枠の中央を基準にトリミングします。掲載内容・お知らせの写真は、それぞれの編集画面で変更できます。</div><div class="page-photo-grid">${PAGE_IMAGE_SLOTS.map(slot=>`<article class="page-photo-card"><h3>${esc(slot.label)}</h3>${pageImage(slot.id,'class="page-photo-preview"')}<button data-photo-edit="${esc(slot.id)}">${content.photos[slot.id]?.src?"写真を差し替える":"写真を追加する"}</button></article>`).join('')}</div>`;
 if(tab==='basic')return `<h1>基本情報</h1><p class="muted">見出しや紹介文を、事業に合わせる画面の見本です。</p><form id="basic-form" class="admin-panels">${field('name','公開名',content.shop.name,'text','required maxlength="80"')}${textArea('intro','トップの見出し',content.shop.intro,'required maxlength="180"')}${textArea('description','紹介文',content.shop.description,'maxlength="1000"')}${field('itemsLabel','掲載内容の見出し',content.shop.itemsLabel,'text','required maxlength="40"')}${field('address','所在地',content.shop.address,'text','maxlength="180"')}${field('hours','営業時間・受付時間',content.shop.hours,'text','maxlength="180"')}${field('closed','休業日',content.shop.closed,'text','maxlength="180"')}<button class="primary">変更を作業内容へ追加</button></form>`;
 if(tab==='inquiries')return `<h1>問い合わせ</h1>${!featuresOf(published).contact?'<p class="notice">現在、新規受付を停止しています。</p>':''}<div class="notice">返信は普段のメールで行い、この画面では受付履歴と対応状況を管理します。${CONNECTED?"受付は共有保存されています。通知に失敗しても受付内容は残り、この画面で通知を再試行できます。":"この見本の受付情報はブラウザ内のみで、メール通知は行いません。"}個人情報は入力しないでください。</div>${content.inquiries.map(i=>`<article class="inquiry"><h3>${esc(i.name)}</h3><p class="muted small">${displayDate(i.receivedAt,true)} / ${esc(i.email)}</p><p class="pre">${lines(i.body)}</p><form class="inquiry-form" data-id="${i.id}"><div class="field-grid"><label class="field"><span>対応状況（手動更新）</span><select name="status">${['未対応','対応中','対応済み'].map(v=>`<option ${i.status===v?'selected':''}>${v}</option>`).join('')}</select></label>${textArea('memo','内部メモ',i.memo,'maxlength="1500"')}</div><p class="small muted">${esc(i.notification)}</p><button>対応状況・メモを保存</button>${CONNECTED&&["pending","failed"].includes(i.notificationState)?`<button type="button" data-notification-retry="${esc(i.id)}">通知を再試行</button>`:""}</form></article>`).join('')||'<p>受付履歴はありません。</p>'}`;
@@ -394,6 +417,13 @@ const videoField=`<fieldset class="video-field"><legend>動画（任意）</lege
 function openEditor(kind,id,draft=null){const before=content[kind].find(i=>i.id===id);const item=draft||clone(before||{id:crypto.randomUUID(),name:'',price:'',body:'',image:'',kind:'お知らせ',articleAt:now(),published:false,hidden:false,startAt:null,endAt:null,newEnabled:false,newMode:'auto',featured:false,badges:[],customBadge:'',customBadgeEnabled:false});editorDraft=item;
 openDialog(`<div class="dialog-top"><h2 id="dialog-title">${before?'掲載内容を編集':'新しく追加'}</h2><button data-close aria-label="編集を閉じる">閉じる</button></div><form id="editor-form">${field('name','名称・タイトル',item.name,'text','required maxlength="100"')}${kind==='items'?field('price','価格（空欄なら表示しない）',item.price,'text','maxlength="100" placeholder="2,800円 / 月額 / 要相談"'):''}${kind==='items'?categoryField(item):''}${textArea('body','紹介文・本文',item.body,'maxlength="2000"')}${kind==='news'?`<div class="field-grid"><label class="field"><span>種類</span><select name="kind"><option ${item.kind==='お知らせ'?'selected':''}>お知らせ</option><option ${item.kind==='キャンペーン'?'selected':''}>キャンペーン</option></select></label>${field('articleAt','記事の日付',dateInput(item.articleAt).slice(0,10),'date','required')}</div><label class="check"><input name="featured" type="checkbox" ${item.featured?'checked':''}>ピックアップ（先頭に固定・複数設定可）</label>`:''}<label class="field"><span>写真（任意）</span><input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp"><img class="preview-photo" id="photo-preview" ${item.image?`src="${imgSrc(item.image)}"`:"hidden"} alt="選択中の写真"><span class="small muted">JPEG・PNG・WebP / 最大8MB。容量を整えて保存します。</span></label>${imageFitField(item)}<button type="button" id="photo-remove" ${item.image?"":"hidden"}>写真を外す</button><p class="small muted">写真なしでも掲載できます。写真がなければ画像の枠も表示しません。</p><fieldset class="editor-options badge-options"><legend>表示するバッジ（複数選択）</legend><div class="badge-choices">${BADGE_OPTIONS.map(option=>`<label class="check"><input type="checkbox" name="badges" value="${option.id}" ${badgeIds(item).includes(option.id)?'checked':''}>${esc(option.label)}</label>`).join('')}<label class="check"><input type="checkbox" name="customBadgeEnabled" id="custom-badge-enabled" ${item.customBadgeEnabled?'checked':''}>自由入力を付ける</label><label class="check"><input id="new-enabled" name="newEnabled" type="checkbox" ${item.newEnabled?'checked':''}>NEWを付ける</label></div>${field('customBadge',`自由入力（全角${CUSTOM_BADGE_LIMIT}文字まで・1つ）`,item.customBadge,'text','maxlength="60" placeholder="例：予約限定" aria-describedby="custom-badge-count"')}<p id="custom-badge-count" class="small muted" aria-live="polite"></p><p class="small muted">選択したバッジを表示します。「終了」も表示用の言葉で、掲載期間は下で設定します。NEW以外はチェックを外すまで残ります。</p><h3>NEWの表示期間</h3><label class="field" id="new-mode-field" ${item.newEnabled?'':'hidden'}><span>消し方</span><select name="newMode"><option value="auto" ${item.newMode==='auto'?'selected':''}>${content.days}日後に自動で消す</option><option value="manual" ${item.newMode==='manual'?'selected':''}>手動で外すまで残す</option></select></label>${before?.firstPublishedAt?'<label class="check" id="reapply-field"><input name="reapply" type="checkbox">今回の公開でNEWを付け直す（期間を再開）</label>':''}<p class="small muted">付けない場合は表示しません。通常の編集では表示期間を延ばしません。</p></fieldset><div class="editor-options"><div ${featuresOf(content).schedule?'':'hidden'}><h3>掲載する期間</h3><div class="field-grid">${field('startAt','公開日時（空欄なら今すぐ）',item.startAt?dateInput(item.startAt):'','datetime-local')}${field('endAt','終了日時（空欄なら終了なし）',item.endAt?dateInput(item.endAt):'','datetime-local')}</div><p class="small muted">日時は端末の時刻で入力してください。現在の表示確認時刻：${displayDate(now(),true)}</p></div><label class="check"><input name="hidden" type="checkbox" ${item.hidden?'checked':''}>非表示にする</label></div><p class="error" id="editor-error" role="alert"></p><div class="actions sticky-actions"><button type="button" data-close>キャンセル</button><button type="button" id="save-draft" aria-label="下書きとして作業一覧へ追加">下書きを一覧へ</button><button class="primary" type="submit" aria-label="編集内容を作業一覧へ追加">作業一覧へ追加</button></div></form>`);
 const form=dialog.querySelector('#editor-form');
+if(form.elements.categoryId){
+ const sync=()=>form.querySelectorAll('[name="extraCategoryIds"]').forEach(box=>{
+   box.disabled=!form.elements.categoryId.value||box.value===form.elements.categoryId.value;
+   if(box.disabled)box.checked=false;
+ });
+ form.elements.categoryId.onchange=sync;sync();
+}
 const flags=featuresOf(content);
 if(!flags.pickup&&form.elements.featured)form.elements.featured.closest('label').hidden=true;
 if(!flags.badges)form.querySelector('.badge-options').hidden=true;
@@ -438,7 +468,11 @@ async function submit(publish){validateCustom();if(!form.reportValidity())return
 const f=new FormData(form);const next={...item,name:String(f.get('name')).trim(),body:String(f.get('body')).trim(),price:kind==='items'?String(f.get('price')).trim():'',badges:badgeIds({badges:f.getAll('badges')}),customBadge:badgeLength(String(f.get('customBadge')).trim().normalize('NFC'))<=CUSTOM_BADGE_LIMIT?customBadgeText(f.get('customBadge')):'',customBadgeEnabled:f.has('customBadgeEnabled'),newEnabled:f.has('newEnabled'),newMode:f.get('newMode'),hidden:f.has('hidden'),startAt:editedTime(f.get('startAt'),item.startAt),endAt:editedTime(f.get('endAt'),item.endAt)};
 if(!flags.schedule){next.startAt=item.startAt;next.endAt=item.endAt;}
 if(!next.name){form.querySelector('#editor-error').textContent='名称を入力してください。';return;}
- if(kind==='items'&&useCategories)next.categoryId=String(f.get('categoryId')??'');
+ if(kind==='items'&&useCategories){
+  next.categoryId=String(f.get('categoryId')??'');
+  const extra=f.getAll('extraCategoryIds');
+  if(extra.length)next.extraCategoryIds=extra;else delete next.extraCategoryIds;
+ }
  const fit=f.get('imageFit');
  if(fit==='contain'||fit==='cover')next.imageFit=fit;else delete next.imageFit;
 if(kind==='news'){next.kind=f.get('kind');next.featured=f.has('featured');const date=String(f.get('articleAt'));next.articleAt=date===dateInput(item.articleAt).slice(0,10)?item.articleAt:new Date(date+'T12:00:00').getTime();}
@@ -461,7 +495,7 @@ if(!before&&kind==='news'&&content.news.length>=20){toast('お知らせは非表
  if(kind==='news'){c.news=orderedNews(content);c.newsOrderMode='manual';}
  const index=c[kind].findIndex(i=>i.id===final.id);
  if(index>=0)c[kind][index]=final;else if(kind==='news')c.news.unshift(final);else c[kind].push(final);
- if(kind==='items'&&useCategories)itemCategory=final.categoryId;
+ if(kind==='items'&&useCategories&&itemCategory!=='~')itemCategory=final.categoryId;
  if(persist(c)){closeDialog();return true;}return false;
 }
 const initial=formValue(form),initialImage=item.image,initialVideo=item.videoSrc;
@@ -469,7 +503,24 @@ dialogGuard={busy:()=>videoBusy,dirty:()=>photoBusy||videoBusy||Boolean(pendingV
 form.onsubmit=e=>{e.preventDefault();submit(true);};form.querySelector('#save-draft').onclick=()=>submit(false);
 }
 async function optimizePhoto(file){if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('JPEG・PNG・WebPの写真を選んでください。');if(file.size>8*1024*1024)throw new Error('写真は8MB以下で選んでください。');const bitmap=await createImageBitmap(file);try{const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.8);}finally{bitmap.close();}}
-function bind(){if(document.querySelector('#profile'))document.querySelector('#profile').onchange=e=>{location.href=`./${page==='site'?'index':page}.html?profile=${e.target.value}`;};
+function bindFilters(){
+ const buttons=[...app.querySelectorAll('.category-chips button')];
+ if(!buttons.length)return;
+ function select(value){
+   const selected=value||'';
+   const matches=new Set(content.items.filter(i=>selected==='~'?!i.categoryId:i.categoryId===selected||i.extraCategoryIds?.includes(selected)).map(i=>i.id));
+   for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.filter===selected));
+   for(const card of app.querySelectorAll('[data-item-card]'))card.hidden=!!selected&&!matches.has(card.dataset.itemCard);
+ }
+ const initial=new URL(location.href).searchParams.get('category');
+ select(buttons.some(b=>b.dataset.filter===initial)?initial:'');
+ for(const b of buttons)b.onclick=()=>{
+   const current=new URL(location.href),key=b.dataset.filter;
+   if(key)current.searchParams.set('category',key);else current.searchParams.delete('category');
+   current.hash='items';history.replaceState(history.state,'',current);select(key);
+ };
+}
+function bind(){bindFilters();if(document.querySelector('#profile'))document.querySelector('#profile').onchange=e=>{location.href=`./${page==='site'?'index':page}.html?profile=${e.target.value}`;};
 if(page==='site'){
 document.querySelector('#demo-hide')?.addEventListener('click',()=>{sampleHeaderHidden=true;sessionStorage.setItem('site-base-demo-bar-hidden','yes');render();});
 document.querySelector('#demo-show')?.addEventListener('click',()=>{sampleHeaderHidden=false;sessionStorage.removeItem('site-base-demo-bar-hidden');render();});
@@ -488,7 +539,7 @@ document.querySelector('#bulk-items')?.addEventListener('click',async event=>{
  const button=event.currentTarget;
  button.disabled=true;
  try{
-   const {openBulkItems}=await import('./bulk-editor.js?v=20261213-2');
+   const {openBulkItems}=await import('./bulk-editor.js?v=20261219-1');
    if(!button.isConnected||dialog.open)return;
    openBulkItems({dialog,openDialog,closeDialog,esc,content,current:()=>content,stage:plan=>{
      const previous=itemCategory;
@@ -517,13 +568,15 @@ document.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{const c=clone
 document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{const c=clone(content),i=c[b.dataset.kind].find(i=>i.id===b.dataset.delete);c[b.dataset.kind]=c[b.dataset.kind].filter(a=>a.id!==i.id);persist(c);});
  document.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{const kind=b.dataset.kind,entries=kind==='news'?orderedNews(content):activeItems(),index=entries.findIndex(i=>i.id===b.dataset.move);moveEntry(kind,index,index+Number(b.dataset.direction));});document.querySelector('#news-date-order')?.addEventListener('click',resetNewsDateOrder);
  if(useCategories){
+  document.querySelector('#category-display')?.addEventListener('change',e=>{itemCategory=null;persist({...content,categoryDisplay:e.target.value});});
+  document.querySelector('#category-counts')?.addEventListener('change',e=>persist({...content,showCategoryCounts:e.target.checked}));
   document.querySelector('#category-add')?.addEventListener('click',()=>openCategoryEditor());
   document.querySelector('#items-category')?.addEventListener('change',event=>{itemCategory=event.target.value;render();document.querySelector('#items-category').focus({preventScroll:true});});
   document.querySelectorAll('[data-category-edit]').forEach(button=>button.onclick=()=>openCategoryEditor(button.dataset.categoryEdit));
   document.querySelectorAll('[data-category-move]').forEach(button=>button.onclick=()=>{const from=Number(button.dataset.categoryMove);moveCategory(from,from+Number(button.dataset.direction));});
   document.querySelectorAll('[data-category-delete]').forEach(button=>button.onclick=()=>{
    const id=button.dataset.categoryDelete;
-   if(content.items.some(item=>item.categoryId===id)){toast('先に掲載内容を別のカテゴリへ移してください。');return;}
+   if(content.items.some(item=>item.categoryId===id||item.extraCategoryIds?.includes(id))){toast('先に掲載内容を別のカテゴリへ移してください。');return;}
    const next=clone(content);
    next.categories=categoriesOf(content).filter(category=>category.id!==id);
    persist(next);

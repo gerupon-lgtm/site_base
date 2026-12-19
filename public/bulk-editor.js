@@ -1,6 +1,6 @@
 // © 2026 SIKUMI LAB
-import {planImport,ITEM_LIMIT} from './bulk-items.js?v=20261213-2';
-import {downloadWorkbook,readWorkbook} from './workbook.js?v=20261213-2';
+import {planImport,ITEM_LIMIT} from './bulk-items.js?v=20261219-1';
+import {downloadWorkbook,readWorkbook} from './workbook.js?v=20261219-1';
 
 export function openBulkItems({dialog,openDialog,closeDialog,esc,content,current,stage}){
   const source=content;

@@ -1,5 +1,5 @@
 // © 2026 SIKUMI LAB — Shared storage adapter; no credentials in the browser.
-import {CONNECTED, API_ROOT, CONNECTED_PROFILES} from './runtime.js?v=20261213-2';
+import {CONNECTED, API_ROOT, CONNECTED_PROFILES} from './runtime.js?v=20261219-1';
 export {CONNECTED, CONNECTED_PROFILES};
 let cache;
 const copy=value=>structuredClone(value);
@@ -21,7 +21,7 @@ async function uploadPhoto(profile,src){
 }
 async function uploadVideo(profile,src){
  if(!src?.startsWith('local-video:'))return src;
- const {getLocalVideo}=await import('./media.js?v=20261213-2');
+ const {getLocalVideo}=await import('./media.js?v=20261219-1');
  const file=await getLocalVideo(src);
  if(!file)throw new Error('この端末に動画ファイルがありません。作業を残しています。動画を選び直してお試しください。');
  return (await request(`/admin/video?profile=${encodeURIComponent(profile)}`,'POST',file)).src;
